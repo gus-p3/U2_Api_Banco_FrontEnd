@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { toAppError } from '@/core/errors/toAppError';
 import { formatCurrency, formatDateTime, initials } from '@/core/utils/format';
@@ -248,22 +248,29 @@ export function ProfileScreen() {
           </>
         ) : totpSetup ? (
           <View style={styles.totpSetupBox}>
-            <Text style={styles.totpStepTitle}>Pasos para configurar:</Text>
-            <Text style={styles.totpStepText}>
-              1. Abre tu aplicación <Text style={{ fontWeight: '700' }}>Google Authenticator</Text>.
-            </Text>
-            <Text style={styles.totpStepText}>
-              2. Toca <Text style={{ fontWeight: '700' }}>+</Text> y selecciona <Text style={{ fontWeight: '700' }}>Ingresar clave de configuración</Text>.
-            </Text>
-            <Text style={styles.totpStepText}>
-              3. En Cuenta escribe: <Text style={{ fontWeight: '700' }}>Banco Digital</Text>
-            </Text>
-            <Text style={styles.totpStepText}>4. En Llave ingresa esta clave:</Text>
+            <Text style={styles.totpStepTitle}>Escanea el código QR:</Text>
+            <View style={styles.qrContainer}>
+              <Image
+                source={{
+                  uri:
+                    totpSetup.qrCodeDataUrl ||
+                    `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(totpSetup.otpauthUri)}`,
+                }}
+                style={styles.qrImage}
+                resizeMode="contain"
+                accessibilityLabel="Código QR para Google Authenticator"
+              />
+              <Text style={styles.qrCaption}>
+                Abre Google Authenticator, toca «+» y selecciona «Escanear código QR».
+              </Text>
+            </View>
+
+            <Text style={styles.totpStepTitle}>O ingresa la clave manualmente:</Text>
             <View style={styles.secretBox}>
               <Text selectable style={styles.secretKeyText}>{totpSetup.secret}</Text>
             </View>
             <Text style={styles.totpStepText}>
-              5. Escribe el código de 6 dígitos que muestra Google Authenticator:
+              Escribe el código de 6 dígitos que muestra Google Authenticator para confirmar:
             </Text>
 
             <Input
@@ -379,5 +386,24 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     color: colors.primary,
     fontWeight: '700',
+  },
+  qrContainer: {
+    alignItems: 'center',
+    padding: spacing.md,
+    backgroundColor: '#FFFFFF',
+    borderRadius: radii.md,
+    marginVertical: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  qrImage: {
+    width: 200,
+    height: 200,
+  },
+  qrCaption: {
+    ...typography.caption,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: spacing.xs,
   },
 });

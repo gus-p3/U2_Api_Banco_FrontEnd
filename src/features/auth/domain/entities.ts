@@ -30,6 +30,7 @@ export type VerificationPurpose = 'EMAIL_VERIFICATION' | 'LOGIN_2FA';
 export interface TotpSetup {
   secret: string;
   otpauthUri: string;
+  qrCodeDataUrl?: string;
   digits: number;
   period: number;
   message?: string;

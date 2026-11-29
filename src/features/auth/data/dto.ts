@@ -68,6 +68,7 @@ export interface AuthResponseDto {
 export interface TotpSetupResponseDto {
   secret: string;
   otpauthUri: string;
+  qrCodeDataUrl?: string;
   digits?: number;
   period?: number;
   message?: string;
