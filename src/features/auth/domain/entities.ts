@@ -24,8 +24,23 @@ export interface AuthResult {
   tokens: Tokens;
 }
 
-export type Login2faMethod = 'EMAIL_CODE' | 'MOBILE_BIOMETRIC';
+export type Login2faMethod = 'EMAIL_CODE' | 'MOBILE_BIOMETRIC' | 'TOTP_CODE';
 export type VerificationPurpose = 'EMAIL_VERIFICATION' | 'LOGIN_2FA';
+
+export interface TotpSetup {
+  secret: string;
+  otpauthUri: string;
+  digits: number;
+  period: number;
+  message?: string;
+}
+
+export interface TotpStatus {
+  totpEnabled: boolean;
+  totpEnabledAt?: string;
+  hasBiometric: boolean;
+  email?: string;
+}
 
 export interface AuthChallenge {
   email: string;
@@ -35,6 +50,7 @@ export interface AuthChallenge {
   availableMethods: Login2faMethod[];
   codeSent: boolean;
   hasBiometricRegistered: boolean;
+  totpEnabled?: boolean;
   expiresInSeconds: number;
 }
 

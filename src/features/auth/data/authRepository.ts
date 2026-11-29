@@ -12,6 +12,9 @@ import type {
   OperationConfirmResponseDto,
   PendingLogin2faDto,
   RefreshTokenRequestDto,
+  TotpActivateRequestDto,
+  TotpSetupResponseDto,
+  TotpStatusResponseDto,
   VerifyCodeRequestDto,
 } from './dto';
 import { toAuthResult, toLoginOutcome } from './mappers';
@@ -89,6 +92,27 @@ export function createAuthRepository(client: AxiosInstance): AuthRepository {
       const { data } = await client.post<PendingLogin2faDto>(
         `/v1/auth/2fa/${encodeURIComponent(challengeId)}/rechazar`,
       );
+      return data;
+    },
+
+    async setupTotp() {
+      const { data } = await client.post<TotpSetupResponseDto>('/v1/auth/2fa/totp/setup');
+      return data;
+    },
+
+    async activateTotp(code) {
+      const body: TotpActivateRequestDto = { code };
+      const { data } = await client.post<TotpStatusResponseDto>('/v1/auth/2fa/totp/activar', body);
+      return data;
+    },
+
+    async deactivateTotp() {
+      const { data } = await client.post<TotpStatusResponseDto>('/v1/auth/2fa/totp/desactivar');
+      return data;
+    },
+
+    async getTotpStatus() {
+      const { data } = await client.get<TotpStatusResponseDto>('/v1/auth/2fa/totp/estado');
       return data;
     },
 

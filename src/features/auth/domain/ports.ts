@@ -1,4 +1,9 @@
-import type { AuthChallengeStatusDto, PendingLogin2faDto } from '../data/dto';
+import type {
+  AuthChallengeStatusDto,
+  PendingLogin2faDto,
+  TotpSetupResponseDto,
+  TotpStatusResponseDto,
+} from '../data/dto';
 import type { AuthResult, BiometricType, LoginOutcome } from './entities';
 
 /** Puerto de acceso al backend de autenticación. */
@@ -13,6 +18,10 @@ export interface AuthRepository {
   getPendingLogin2fa?(): Promise<PendingLogin2faDto[]>;
   approveLogin2fa?(challengeId: string, confirmationToken: string): Promise<PendingLogin2faDto>;
   rejectLogin2fa?(challengeId: string): Promise<PendingLogin2faDto>;
+  setupTotp?(): Promise<TotpSetupResponseDto>;
+  activateTotp?(code: string): Promise<TotpStatusResponseDto>;
+  deactivateTotp?(): Promise<TotpStatusResponseDto>;
+  getTotpStatus?(): Promise<TotpStatusResponseDto>;
   loginBiometric(email: string, biometricType: BiometricType, secret: string): Promise<AuthResult>;
   enrollBiometric(idClient: number, biometricType: BiometricType, secret: string): Promise<void>;
   refresh(refreshToken: string): Promise<AuthResult>;

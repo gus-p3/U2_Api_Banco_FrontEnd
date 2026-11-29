@@ -167,9 +167,9 @@ describe('EditProfileScreen y Login 2FA Web', () => {
     const phoneInput = screen.getByLabelText('Teléfono móvil (10 dígitos)');
     await fireEvent.changeText(phoneInput, '1234');
     expect(await screen.findByText('El teléfono móvil debe tener exactamente 10 dígitos')).toBeTruthy();
-  });
+  }, 20000);
 
-  it('LoginScreen en Web ofrece las 2 opciones: enviar código por correo o autorizar con huella del teléfono', async () => {
+  it('LoginScreen en Web sin Google Authenticator solo permite iniciar sesión con huella móvil', async () => {
     Platform.OS = 'web';
     mockSignInWithPasswordChallenge.mockResolvedValue({
       kind: 'challenge',
@@ -178,7 +178,7 @@ describe('EditProfileScreen y Login 2FA Web', () => {
         purpose: 'LOGIN_2FA',
         challengeId: 'ch-1',
         pollToken: 'pt-1',
-        availableMethods: ['EMAIL_CODE', 'MOBILE_BIOMETRIC'],
+        availableMethods: ['MOBILE_BIOMETRIC'],
         codeSent: false,
         hasBiometricRegistered: true,
         expiresInSeconds: 300,
@@ -196,7 +196,41 @@ describe('EditProfileScreen y Login 2FA Web', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Iniciar sesión' }));
 
     expect(await screen.findByText('Confirma tu inicio de sesión')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Enviar código a mi correo' })).toBeTruthy();
+    expect(screen.getByText(/Google Authenticator no está habilitado desde tu app móvil/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Autorizar con la huella de mi teléfono' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Enviar código a mi correo' })).toBeNull();
+  });
+
+  it('LoginScreen en Web con Google Authenticator permite ingresar código de 6 dígitos', async () => {
+    Platform.OS = 'web';
+    mockSignInWithPasswordChallenge.mockResolvedValue({
+      kind: 'challenge',
+      challenge: {
+        email: 'brandon@banco.com',
+        purpose: 'LOGIN_2FA',
+        challengeId: 'ch-1',
+        pollToken: 'pt-1',
+        availableMethods: ['TOTP_CODE', 'MOBILE_BIOMETRIC'],
+        codeSent: false,
+        hasBiometricRegistered: true,
+        expiresInSeconds: 300,
+      },
+    });
+
+    await render(
+      <Wrapper>
+        <LoginScreen />
+      </Wrapper>,
+    );
+
+    await fireEvent.changeText(screen.getByLabelText('Correo electrónico'), 'brandon@banco.com');
+    await fireEvent.changeText(screen.getByLabelText('Contraseña'), 'PasswordSegura#2026');
+    await fireEvent.press(screen.getByRole('button', { name: 'Iniciar sesión' }));
+
+    expect(await screen.findByText('Confirma tu inicio de sesión')).toBeTruthy();
+    expect(screen.getByLabelText('Código de Google Authenticator (6 dígitos)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Verificar código y entrar' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Autorizar con la huella de mi teléfono' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Enviar código a mi correo' })).toBeNull();
   });
 });

@@ -125,6 +125,8 @@ export function LoginScreen() {
               ? `Enviamos un código de 6 dígitos a ${outcome.challenge.email} para verificar tu cuenta.`
               : `Enviamos un código de 6 dígitos a ${outcome.challenge.email}.`,
           );
+        } else if (Platform.OS === 'web' && outcome.challenge.availableMethods.includes('TOTP_CODE')) {
+          setChallengeFeedback('Introduce el código de 6 dígitos de tu app Google Authenticator.');
         }
       }
     } catch (e) {
@@ -228,22 +230,28 @@ export function LoginScreen() {
 
   if (challenge) {
     const isAccountVerify = challenge.purpose === 'EMAIL_VERIFICATION';
+    const hasTotp = challenge.availableMethods.includes('TOTP_CODE');
     const supportsRemoteBio =
       isWeb && !isAccountVerify && challenge.availableMethods.includes('MOBILE_BIOMETRIC');
+    const showEmailOtpInput = (!isWeb || isAccountVerify) && codeSent && !waitingBiometric;
 
     return (
       <Screen>
         <View style={styles.brand}>
           <View style={styles.badge}>
             <Ionicons
-              name={waitingBiometric ? 'finger-print' : 'mail-open-outline'}
+              name={waitingBiometric ? 'finger-print' : hasTotp ? 'shield-checkmark-outline' : 'mail-open-outline'}
               size={28}
               color={colors.textOnPrimary}
             />
           </View>
           <View style={styles.pillTag}>
             <Text style={styles.pillTagText}>
-              {isAccountVerify ? 'VERIFICACIÓN DE CUENTA' : 'VERIFICACIÓN EN 2 PASOS'}
+              {isAccountVerify
+                ? 'VERIFICACIÓN DE CUENTA'
+                : hasTotp
+                  ? 'GOOGLE AUTHENTICATOR'
+                  : 'VERIFICACIÓN EN 2 PASOS'}
             </Text>
           </View>
           <Text style={styles.title}>
@@ -253,38 +261,74 @@ export function LoginScreen() {
             {isAccountVerify
               ? `Para verificar tu cuenta creada (${challenge.email}), introduce el código de 6 dígitos que enviamos a tu correo.`
               : isWeb
-                ? `Elige cómo deseas confirmar tu acceso en Web para ${challenge.email}.`
+                ? hasTotp
+                  ? `Ingresa el código dinámico de 6 dígitos de tu aplicación Google Authenticator para ${challenge.email}.`
+                  : `Google Authenticator no está configurado en tu cuenta móvil. Autoriza tu acceso usando tu huella digital en Android.`
                 : `Enviamos un código de 6 dígitos a ${challenge.email} para autorizar este acceso.`}
           </Text>
         </View>
 
         <Card style={styles.formCard}>
           {isWeb && !isAccountVerify ? (
-            <View style={styles.methodBox}>
-              <Text style={styles.methodTitle}>Opciones de verificación</Text>
-              <Button
-                title={codeSent ? 'Reenviar código a mi correo' : 'Enviar código a mi correo'}
-                variant={codeSent && !waitingBiometric ? 'secondary' : 'primary'}
-                loading={sendingCode && !waitingBiometric}
-                onPress={() => void handleSendEmailCode()}
-              />
-              {supportsRemoteBio ? (
-                <Button
-                  title="Autorizar con la huella de mi teléfono"
-                  variant={waitingBiometric ? 'primary' : 'outline'}
-                  loading={sendingCode && waitingBiometric}
-                  onPress={() => void handleRequestMobileFingerprint()}
-                />
+            hasTotp ? (
+              !waitingBiometric ? (
+                <>
+                  <Input
+                    label="Código de Google Authenticator (6 dígitos)"
+                    placeholder="000000"
+                    keyboardType="number-pad"
+                    autoComplete="one-time-code"
+                    textContentType="oneTimeCode"
+                    maxLength={6}
+                    value={otpCode}
+                    onBlur={() => setOtpTouched(true)}
+                    onChangeText={(txt) => {
+                      setOtpCode(txt.replace(/[^0-9]/g, ''));
+                      setOtpTouched(true);
+                      setServerError(null);
+                    }}
+                    error={otpLiveError}
+                  />
+
+                  <Button
+                    title="Verificar código y entrar"
+                    loading={verifyingCode}
+                    onPress={() => void handleVerifyCode()}
+                  />
+
+                  {supportsRemoteBio ? (
+                    <Button
+                      title="Autorizar con la huella de mi teléfono"
+                      variant="outline"
+                      loading={sendingCode && waitingBiometric}
+                      onPress={() => void handleRequestMobileFingerprint()}
+                    />
+                  ) : null}
+                </>
+              ) : null
+            ) : !waitingBiometric ? (
+              supportsRemoteBio ? (
+                <View style={styles.methodBox}>
+                  <Text style={styles.methodTitle}>Autorización requerida</Text>
+                  <Text style={styles.infoNoteText}>
+                    Google Authenticator no está habilitado desde tu app móvil. Por políticas de seguridad, en Web únicamente se permite iniciar sesión con la huella digital.
+                  </Text>
+                  <Button
+                    title="Autorizar con la huella de mi teléfono"
+                    variant="primary"
+                    loading={sendingCode && waitingBiometric}
+                    onPress={() => void handleRequestMobileFingerprint()}
+                  />
+                </View>
               ) : (
                 <View style={styles.infoNote}>
-                  <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
+                  <Ionicons name="alert-circle-outline" size={20} color={colors.danger} />
                   <Text style={styles.infoNoteText}>
-                    Aún no tienes huella digital registrada en tu teléfono Android. Verifica con el
-                    código enviado a tu correo y activa tu huella desde la app móvil.
+                    Google Authenticator no está habilitado y no cuentas con huella digital registrada en tu teléfono Android. Ingresa a la app móvil en tu celular para activar al menos uno de estos métodos de acceso antes de entrar en Web.
                   </Text>
                 </View>
-              )}
-            </View>
+              )
+            ) : null
           ) : null}
 
           {waitingBiometric ? (
@@ -295,15 +339,21 @@ export function LoginScreen() {
                 Abre la notificación en tu app Android y coloca tu huella digital para entrar en Web.
               </Text>
               <Loader message="Esperando confirmación biométrica..." />
-              <Button
-                title="Prefiero usar código por correo"
-                variant="outline"
-                onPress={() => void handleSendEmailCode()}
-              />
+              {hasTotp ? (
+                <Button
+                  title="Prefiero usar código de Google Authenticator"
+                  variant="outline"
+                  onPress={() => {
+                    setWaitingBiometric(false);
+                    setServerError(null);
+                    setChallengeFeedback(null);
+                  }}
+                />
+              ) : null}
             </View>
           ) : null}
 
-          {codeSent && !waitingBiometric ? (
+          {showEmailOtpInput ? (
             <>
               <Input
                 label="Código de verificación (6 dígitos)"
@@ -328,14 +378,12 @@ export function LoginScreen() {
                 onPress={() => void handleVerifyCode()}
               />
 
-              {!isWeb || isAccountVerify ? (
-                <Button
-                  title="Reenviar código al correo"
-                  variant="outline"
-                  loading={sendingCode}
-                  onPress={() => void handleSendEmailCode()}
-                />
-              ) : null}
+              <Button
+                title="Reenviar código al correo"
+                variant="outline"
+                loading={sendingCode}
+                onPress={() => void handleSendEmailCode()}
+              />
             </>
           ) : null}
 

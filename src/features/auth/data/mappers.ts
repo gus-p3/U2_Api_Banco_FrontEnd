@@ -47,6 +47,7 @@ export function toAuthChallenge(dto: AuthResponseDto): AuthChallenge | null {
     availableMethods: dto.availableMethods ?? ['EMAIL_CODE'],
     codeSent: dto.codeSent ?? false,
     hasBiometricRegistered: dto.hasBiometricRegistered ?? false,
+    totpEnabled: dto.totpEnabled ?? false,
     expiresInSeconds: dto.challengeExpiresIn ?? 300,
   };
 }

@@ -54,14 +54,34 @@ export interface AuthResponseDto {
   emailVerified?: boolean;
   hasBiometricRegistered?: boolean;
   biometricType?: 'HUELLA' | 'FACIAL';
+  totpEnabled?: boolean;
   lastLoginAt?: string;
   requiresVerification?: boolean;
   verificationPurpose?: 'EMAIL_VERIFICATION' | 'LOGIN_2FA';
   challengeId?: string;
   pollToken?: string;
-  availableMethods?: Array<'EMAIL_CODE' | 'MOBILE_BIOMETRIC'>;
+  availableMethods?: Array<'EMAIL_CODE' | 'MOBILE_BIOMETRIC' | 'TOTP_CODE'>;
   codeSent?: boolean;
   challengeExpiresIn?: number;
+}
+
+export interface TotpSetupResponseDto {
+  secret: string;
+  otpauthUri: string;
+  digits?: number;
+  period?: number;
+  message?: string;
+}
+
+export interface TotpActivateRequestDto {
+  code: string;
+}
+
+export interface TotpStatusResponseDto {
+  totpEnabled: boolean;
+  totpEnabledAt?: string;
+  hasBiometric?: boolean;
+  email?: string;
 }
 
 export interface AuthChallengeStatusDto {
@@ -72,6 +92,7 @@ export interface AuthChallengeStatusDto {
   email: string;
   allowBiometric?: boolean;
   biometricRequested?: boolean;
+  totpEnabled?: boolean;
   codeSent?: boolean;
   expiraEn?: string;
   authResponse?: AuthResponseDto;

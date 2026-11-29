@@ -8,12 +8,17 @@ import { useCustomer } from '@/features/accounts/presentation/hooks';
 import { authDeps } from '@/features/auth/di';
 import {
   activateBiometrics,
+  activateGoogleAuthenticator,
   deactivateBiometrics,
+  deactivateGoogleAuthenticator,
+  getGoogleAuthenticatorStatus,
+  setupGoogleAuthenticator,
   signOut,
 } from '@/features/auth/presentation/authActions';
+import type { TotpSetupResponseDto, TotpStatusResponseDto } from '@/features/auth/data/dto';
 import { useSessionStore } from '@/features/auth/presentation/sessionStore';
 import { colors, radii, spacing, typography } from '@/shared/theme';
-import { Button, Card, Loader, Screen } from '@/shared/ui';
+import { Button, Card, Input, Loader, Screen } from '@/shared/ui';
 
 export function ProfileScreen() {
   const router = useRouter();
@@ -26,6 +31,13 @@ export function ProfileScreen() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const [totpStatus, setTotpStatus] = useState<TotpStatusResponseDto | null>(null);
+  const [totpSetup, setTotpSetup] = useState<TotpSetupResponseDto | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [totpBusy, setTotpBusy] = useState(false);
+  const [totpFeedback, setTotpFeedback] = useState<string | null>(null);
+  const [totpError, setTotpError] = useState<string | null>(null);
+
   useEffect(() => {
     void (async () => {
       const avail = await authDeps.biometrics.isAvailable();
@@ -34,8 +46,64 @@ export function ProfileScreen() {
         const s = await authDeps.store.getBiometricSecret(session.email);
         setLocalEnrolled(!!s);
       }
+      try {
+        const st = await getGoogleAuthenticatorStatus();
+        setTotpStatus(st);
+      } catch {
+        // Silencioso en caso de error
+      }
     })();
   }, [session?.email]);
+
+  const handleStartTotpSetup = async () => {
+    setTotpError(null);
+    setTotpFeedback(null);
+    setTotpBusy(true);
+    try {
+      const setup = await setupGoogleAuthenticator();
+      setTotpSetup(setup);
+      setTotpCode('');
+    } catch (e) {
+      setTotpError(toAppError(e).message);
+    } finally {
+      setTotpBusy(false);
+    }
+  };
+
+  const handleActivateTotp = async () => {
+    if (!/^[0-9]{6}$/.test(totpCode.trim())) {
+      setTotpError('Introduce los 6 dígitos que muestra tu app Google Authenticator.');
+      return;
+    }
+    setTotpError(null);
+    setTotpBusy(true);
+    try {
+      const res = await activateGoogleAuthenticator(totpCode.trim());
+      setTotpStatus(res);
+      setTotpSetup(null);
+      setTotpFeedback('¡Google Authenticator activado con éxito! Ya puedes usarlo para ingresar en Web.');
+    } catch (e) {
+      setTotpError(toAppError(e).message);
+    } finally {
+      setTotpBusy(false);
+    }
+  };
+
+  const handleDeactivateTotp = async () => {
+    setTotpError(null);
+    setTotpFeedback(null);
+    setTotpBusy(true);
+    try {
+      const res = await deactivateGoogleAuthenticator();
+      setTotpStatus(res);
+      setTotpSetup(null);
+      setTotpFeedback('Google Authenticator desactivado.');
+    } catch (e) {
+      setTotpError(toAppError(e).message);
+    } finally {
+      setTotpBusy(false);
+    }
+  };
 
   const handleToggleBio = async () => {
     setFeedback(null);
@@ -151,6 +219,94 @@ export function ProfileScreen() {
         {feedback ? <Text style={styles.feedback}>{feedback}</Text> : null}
       </Card>
 
+      <Card style={styles.card}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.section}>Google Authenticator (2FA)</Text>
+          <View style={styles.pillTag}>
+            <Text style={styles.pillTagText}>
+              {totpStatus?.totpEnabled ? 'ACTIVADO' : 'NO ACTIVADO'}
+            </Text>
+          </View>
+        </View>
+
+        <InfoRow
+          label="Estado de autenticador"
+          value={totpStatus?.totpEnabled ? 'Habilitado' : 'Deshabilitado'}
+        />
+
+        {totpStatus?.totpEnabled ? (
+          <>
+            <Text style={styles.hint}>
+              Tu cuenta tiene activo Google Authenticator. Al iniciar sesión en Web deberás introducir los 6 dígitos de tu app.
+            </Text>
+            <Button
+              title="Desactivar Google Authenticator"
+              variant="outline"
+              loading={totpBusy}
+              onPress={() => void handleDeactivateTotp()}
+            />
+          </>
+        ) : totpSetup ? (
+          <View style={styles.totpSetupBox}>
+            <Text style={styles.totpStepTitle}>Pasos para configurar:</Text>
+            <Text style={styles.totpStepText}>
+              1. Abre tu aplicación <Text style={{ fontWeight: '700' }}>Google Authenticator</Text>.
+            </Text>
+            <Text style={styles.totpStepText}>
+              2. Toca <Text style={{ fontWeight: '700' }}>+</Text> y selecciona <Text style={{ fontWeight: '700' }}>Ingresar clave de configuración</Text>.
+            </Text>
+            <Text style={styles.totpStepText}>
+              3. En Cuenta escribe: <Text style={{ fontWeight: '700' }}>Banco Digital</Text>
+            </Text>
+            <Text style={styles.totpStepText}>4. En Llave ingresa esta clave:</Text>
+            <View style={styles.secretBox}>
+              <Text selectable style={styles.secretKeyText}>{totpSetup.secret}</Text>
+            </View>
+            <Text style={styles.totpStepText}>
+              5. Escribe el código de 6 dígitos que muestra Google Authenticator:
+            </Text>
+
+            <Input
+              label="Código de 6 dígitos"
+              placeholder="000000"
+              keyboardType="number-pad"
+              maxLength={6}
+              value={totpCode}
+              onChangeText={(t) => {
+                setTotpCode(t.replace(/[^0-9]/g, ''));
+                setTotpError(null);
+              }}
+            />
+
+            <Button
+              title="Confirmar y activar"
+              loading={totpBusy}
+              onPress={() => void handleActivateTotp()}
+            />
+            <Button
+              title="Cancelar"
+              variant="ghost"
+              onPress={() => setTotpSetup(null)}
+            />
+          </View>
+        ) : (
+          <>
+            <Text style={styles.hint}>
+              Configura Google Authenticator en tu celular para generar códigos de 6 dígitos al iniciar sesión en Web.
+            </Text>
+            <Button
+              title="Configurar Google Authenticator"
+              variant="secondary"
+              loading={totpBusy}
+              onPress={() => void handleStartTotpSetup()}
+            />
+          </>
+        )}
+
+        {totpFeedback ? <Text style={styles.feedback}>{totpFeedback}</Text> : null}
+        {totpError ? <Text style={styles.errorText}>{totpError}</Text> : null}
+      </Card>
+
       <Button title="Cerrar sesión segura" variant="danger" onPress={() => void signOut()} />
     </Screen>
   );
@@ -199,4 +355,29 @@ const styles = StyleSheet.create({
   },
   hint: { ...typography.caption, color: colors.textMuted },
   feedback: { ...typography.caption, color: colors.primary, fontWeight: '600' },
+  errorText: { ...typography.caption, color: colors.danger, fontWeight: '600' },
+  pillTag: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radii.sm,
+    backgroundColor: colors.surfaceMuted,
+  },
+  pillTagText: { ...typography.caption, fontWeight: '700', color: colors.primary },
+  totpSetupBox: { gap: spacing.xs, marginTop: spacing.xs },
+  totpStepTitle: { ...typography.body, fontWeight: '700', color: colors.text },
+  totpStepText: { ...typography.caption, color: colors.text },
+  secretBox: {
+    padding: spacing.sm,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+    alignItems: 'center',
+    marginVertical: spacing.xs,
+  },
+  secretKeyText: {
+    ...typography.subheading,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    letterSpacing: 2,
+    color: colors.primary,
+    fontWeight: '700',
+  },
 });

@@ -1,7 +1,12 @@
 import { Platform } from 'react-native';
 
 import { authDeps } from '../di';
-import type { AuthChallengeStatusDto, PendingLogin2faDto } from '../data/dto';
+import type {
+  AuthChallengeStatusDto,
+  PendingLogin2faDto,
+  TotpSetupResponseDto,
+  TotpStatusResponseDto,
+} from '../data/dto';
 import { toAuthResult } from '../data/mappers';
 import type { AuthResult, LoginOutcome } from '../domain/entities';
 import {
@@ -124,6 +129,34 @@ export async function rejectPendingLogin2fa(challengeId: string): Promise<Pendin
     throw new Error('Rechazo de acceso remoto no disponible');
   }
   return authDeps.repo.rejectLogin2fa(challengeId);
+}
+
+export async function setupGoogleAuthenticator(): Promise<TotpSetupResponseDto> {
+  if (!authDeps.repo.setupTotp) {
+    throw new Error('Configuración de Google Authenticator no disponible');
+  }
+  return authDeps.repo.setupTotp();
+}
+
+export async function activateGoogleAuthenticator(code: string): Promise<TotpStatusResponseDto> {
+  if (!authDeps.repo.activateTotp) {
+    throw new Error('Activación de Google Authenticator no disponible');
+  }
+  return authDeps.repo.activateTotp(code.trim());
+}
+
+export async function deactivateGoogleAuthenticator(): Promise<TotpStatusResponseDto> {
+  if (!authDeps.repo.deactivateTotp) {
+    throw new Error('Desactivación de Google Authenticator no disponible');
+  }
+  return authDeps.repo.deactivateTotp();
+}
+
+export async function getGoogleAuthenticatorStatus(): Promise<TotpStatusResponseDto> {
+  if (!authDeps.repo.getTotpStatus) {
+    return { totpEnabled: false, hasBiometric: false };
+  }
+  return authDeps.repo.getTotpStatus();
 }
 
 export async function signInWithBiometrics(email: string): Promise<void> {
