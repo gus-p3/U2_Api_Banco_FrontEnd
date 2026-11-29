@@ -33,7 +33,12 @@ import {
 import type { AuthResponseDto } from '../data/dto';
 import { toAuthChallenge } from '../data/mappers';
 import type { AuthChallenge } from '../domain/entities';
-import { send2faEmailCode, signInWithPasswordChallenge, verifyEmailOrLoginCode } from './authActions';
+import {
+  changeVerificationEmail,
+  send2faEmailCode,
+  signInWithPasswordChallenge,
+  verifyEmailOrLoginCode,
+} from './authActions';
 import { type RegisterFormValues, registerSchema } from './registerSchema';
 
 const sanitizeLettersOnly = (txt: string) => txt.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]/g, '');
@@ -87,13 +92,16 @@ const STEPS: Array<{
 export function RegisterScreen() {
   const router = useRouter();
   const [step, setStep] = useState(0);
-  const [serverError, setServerError] = useState<string | null>(null);
   const [verificationChallenge, setVerificationChallenge] = useState<AuthChallenge | null>(null);
   const [verificationCode, setVerificationCode] = useState('');
   const [codeTouched, setCodeTouched] = useState(false);
   const [verifyingCode, setVerifyingCode] = useState(false);
   const [resendingCode, setResendingCode] = useState(false);
   const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
+  const [changeEmailOpen, setChangeEmailOpen] = useState(false);
+  const [newEmail, setNewEmail] = useState('');
+  const [newEmailError, setNewEmailError] = useState<string | null>(null);
+  const [changingEmail, setChangingEmail] = useState(false);
   const [curpSuffix, setCurpSuffix] = useState('');
   const [rfcSuffix, setRfcSuffix] = useState('');
   const [submitModal, setSubmitModal] = useState<{
@@ -117,6 +125,7 @@ export function RegisterScreen() {
     setValue,
     clearErrors,
     trigger,
+    getFieldState,
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
@@ -259,21 +268,51 @@ export function RegisterScreen() {
 
   const currentStep = STEPS[step] ?? STEPS[0]!;
 
+  const showErrorModal = (title: string, message: string) => {
+    setSubmitModal({
+      status: 'error',
+      title,
+      message,
+      challenge: null,
+    });
+  };
+
   const handleNextStep = async () => {
-    setServerError(null);
     const valid = await trigger(currentStep.fields);
     if (valid) {
       setStep((s) => Math.min(STEPS.length - 1, s + 1));
+      return;
     }
+    const messages = currentStep.fields
+      .map((field) => getFieldState(field).error?.message)
+      .filter((msg): msg is string => Boolean(msg));
+    const uniqueMessages = Array.from(new Set(messages));
+    showErrorModal(
+      'Revisa los datos de este paso',
+      uniqueMessages.length > 0
+        ? uniqueMessages.map((m) => `• ${m}`).join('\n')
+        : 'Completa correctamente todos los campos obligatorios antes de continuar.',
+    );
   };
 
   const handlePrevStep = () => {
-    setServerError(null);
     setStep((s) => Math.max(0, s - 1));
   };
 
+  const onInvalidSubmit = (formErrors: Record<string, { message?: string } | undefined>) => {
+    const messages = Object.values(formErrors)
+      .map((err) => err?.message)
+      .filter((msg): msg is string => Boolean(msg));
+    const uniqueMessages = Array.from(new Set(messages));
+    showErrorModal(
+      'Revisa los datos del formulario',
+      uniqueMessages.length > 0
+        ? uniqueMessages.map((m) => `• ${m}`).join('\n')
+        : 'Algunos campos tienen errores o faltan por completar.',
+    );
+  };
+
   const onSubmit = async (v: RegisterFormValues) => {
-    setServerError(null);
     setSubmitModal({
       status: 'loading',
       title: 'Creando tu cuenta bancaria...',
@@ -338,13 +377,7 @@ export function RegisterScreen() {
       }
     } catch (e) {
       const msg = toAppError(e).message;
-      setServerError(msg);
-      setSubmitModal({
-        status: 'error',
-        title: 'No se pudo crear la cuenta',
-        message: msg,
-        challenge: null,
-      });
+      showErrorModal('No se pudo crear la cuenta', msg);
     }
   };
 
@@ -352,10 +385,9 @@ export function RegisterScreen() {
     if (!verificationChallenge) return;
     setCodeTouched(true);
     if (!/^[0-9]{6}$/.test(verificationCode.trim())) {
-      setServerError('Introduce los 6 dígitos del código enviado a tu correo.');
+      showErrorModal('Código incompleto', 'Introduce los 6 dígitos del código enviado a tu correo.');
       return;
     }
-    setServerError(null);
     setVerifyingCode(true);
     try {
       await verifyEmailOrLoginCode(
@@ -364,7 +396,7 @@ export function RegisterScreen() {
         verificationCode,
       );
     } catch (e) {
-      setServerError(toAppError(e).message);
+      showErrorModal('No se pudo verificar el código', toAppError(e).message);
     } finally {
       setVerifyingCode(false);
     }
@@ -372,15 +404,52 @@ export function RegisterScreen() {
 
   const handleResendAccountCode = async () => {
     if (!verificationChallenge) return;
-    setServerError(null);
     setResendingCode(true);
     try {
       await send2faEmailCode(verificationChallenge.challengeId, verificationChallenge.pollToken);
       setVerificationNotice(`Reenviamos un nuevo código de 6 dígitos a ${verificationChallenge.email}.`);
     } catch (e) {
-      setServerError(toAppError(e).message);
+      showErrorModal('No se pudo reenviar el código', toAppError(e).message);
     } finally {
       setResendingCode(false);
+    }
+  };
+
+  const handleOpenChangeEmail = () => {
+    setNewEmail(verificationChallenge?.email ?? '');
+    setNewEmailError(null);
+    setChangeEmailOpen(true);
+  };
+
+  const handleConfirmChangeEmail = async () => {
+    if (!verificationChallenge) return;
+    const trimmed = newEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setNewEmailError('Ingresa un correo electrónico válido.');
+      return;
+    }
+    setNewEmailError(null);
+    setChangingEmail(true);
+    try {
+      const res = await changeVerificationEmail(
+        verificationChallenge.challengeId,
+        verificationChallenge.pollToken,
+        trimmed,
+      );
+      const updatedEmail = res.email ?? trimmed;
+      setVerificationChallenge((prev) => (prev ? { ...prev, email: updatedEmail } : prev));
+      setValue('email', updatedEmail);
+      setVerificationCode('');
+      setCodeTouched(false);
+      setChangeEmailOpen(false);
+      setVerificationNotice(
+        `Actualizamos tu correo a ${updatedEmail} y enviamos un nuevo código de 6 dígitos.`,
+      );
+    } catch (e) {
+      setChangeEmailOpen(false);
+      showErrorModal('No se pudo cambiar el correo', toAppError(e).message);
+    } finally {
+      setChangingEmail(false);
     }
   };
 
@@ -413,18 +482,11 @@ export function RegisterScreen() {
             onChangeText={(txt) => {
               setVerificationCode(txt.replace(/[^0-9]/g, ''));
               setCodeTouched(true);
-              setServerError(null);
             }}
             error={codeError}
           />
 
           {verificationNotice ? <Text style={styles.matchText}>{verificationNotice}</Text> : null}
-
-          {serverError ? (
-            <Text accessibilityRole="alert" style={styles.serverError}>
-              {serverError}
-            </Text>
-          ) : null}
 
           <Button
             title="Verificar cuenta y entrar"
@@ -437,6 +499,11 @@ export function RegisterScreen() {
             loading={resendingCode}
             onPress={() => void handleResendAccountCode()}
           />
+          <Button
+            title="¿Te equivocaste de correo? Cambiar correo"
+            variant="ghost"
+            onPress={handleOpenChangeEmail}
+          />
         </Card>
 
         <Button
@@ -444,6 +511,63 @@ export function RegisterScreen() {
           variant="ghost"
           onPress={() => router.replace('/(auth)/login')}
         />
+
+        <AppModal
+          visible={changeEmailOpen}
+          title="Cambiar correo electrónico"
+          message="Ingresa tu correo correcto. Actualizaremos tu cuenta sin volver a llenar el formulario y te enviaremos un nuevo código de 6 dígitos."
+          onRequestClose={() => {
+            if (!changingEmail) setChangeEmailOpen(false);
+          }}
+          actions={
+            <>
+              <Button
+                title="Guardar correo y enviar código"
+                loading={changingEmail}
+                onPress={() => void handleConfirmChangeEmail()}
+              />
+              <Button
+                title="Cancelar"
+                variant="ghost"
+                disabled={changingEmail}
+                onPress={() => setChangeEmailOpen(false)}
+              />
+            </>
+          }
+        >
+          <Input
+            label="Nuevo correo electrónico"
+            placeholder="tu.correo@ejemplo.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={newEmail}
+            onChangeText={(txt) => {
+              setNewEmail(txt);
+              setNewEmailError(null);
+            }}
+            error={newEmailError ?? undefined}
+          />
+        </AppModal>
+
+        <AppModal
+          visible={submitModal.status === 'error'}
+          title={submitModal.title}
+          message={submitModal.message}
+          onRequestClose={() => setSubmitModal({ status: 'idle', title: '', message: '', challenge: null })}
+          actions={
+            <Button
+              title="Entendido"
+              onPress={() => setSubmitModal({ status: 'idle', title: '', message: '', challenge: null })}
+            />
+          }
+        >
+          <View style={styles.modalIconWrap}>
+            <View style={[styles.modalIconCircle, { backgroundColor: colors.dangerBg }]}>
+              <Ionicons name="alert-circle" size={44} color={colors.danger} />
+            </View>
+          </View>
+        </AppModal>
       </Screen>
     );
   }
@@ -945,12 +1069,6 @@ export function RegisterScreen() {
           </>
         ) : null}
 
-        {serverError ? (
-          <Text accessibilityRole="alert" style={styles.serverError}>
-            {serverError}
-          </Text>
-        ) : null}
-
         <View style={styles.navRow}>
           {step > 0 ? (
             <View style={styles.navBtnWrap}>
@@ -964,7 +1082,7 @@ export function RegisterScreen() {
               <Button
                 title="Crear cuenta bancaria"
                 loading={isSubmitting}
-                onPress={() => void handleSubmit(onSubmit)()}
+                onPress={() => void handleSubmit(onSubmit, onInvalidSubmit)()}
               />
             )}
           </View>

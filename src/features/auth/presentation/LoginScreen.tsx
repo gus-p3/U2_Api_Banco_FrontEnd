@@ -10,12 +10,13 @@ const appLogo = require('../../../../assets/icon.png');
 
 import { toAppError } from '@/core/errors/toAppError';
 import { colors, radii, shadows, spacing, typography } from '@/shared/theme';
-import { Button, Card, Input, Loader, Screen } from '@/shared/ui';
+import { AppModal, Button, Card, Input, Loader, Screen } from '@/shared/ui';
 
 import { authDeps } from '../di';
 import type { AuthChallenge } from '../domain/entities';
 import {
   cancel2faChallenge,
+  changeVerificationEmail,
   poll2faChallengeStatus,
   request2faMobileFingerprint,
   send2faEmailCode,
@@ -44,6 +45,10 @@ export function LoginScreen() {
   const [sendingCode, setSendingCode] = useState(false);
   const [waitingBiometric, setWaitingBiometric] = useState(false);
   const [challengeFeedback, setChallengeFeedback] = useState<string | null>(null);
+  const [changeEmailOpen, setChangeEmailOpen] = useState(false);
+  const [newEmail, setNewEmail] = useState('');
+  const [newEmailError, setNewEmailError] = useState<string | null>(null);
+  const [changingEmail, setChangingEmail] = useState(false);
 
   const {
     control,
@@ -384,6 +389,18 @@ export function LoginScreen() {
                 loading={sendingCode}
                 onPress={() => void handleSendEmailCode()}
               />
+
+              {isAccountVerify ? (
+                <Button
+                  title="¿Te equivocaste de correo? Cambiar correo"
+                  variant="ghost"
+                  onPress={() => {
+                    setNewEmail(challenge.email);
+                    setNewEmailError(null);
+                    setChangeEmailOpen(true);
+                  }}
+                />
+              ) : null}
             </>
           ) : null}
 
@@ -406,6 +423,76 @@ export function LoginScreen() {
             onPress={() => void handleCancelChallenge()}
           />
         </Card>
+
+        <AppModal
+          visible={changeEmailOpen}
+          title="Cambiar correo electrónico"
+          message="Ingresa tu correo correcto. Actualizaremos tu cuenta sin volver a llenar el formulario y te enviaremos un nuevo código de 6 dígitos."
+          onRequestClose={() => {
+            if (!changingEmail) setChangeEmailOpen(false);
+          }}
+          actions={
+            <>
+              <Button
+                title="Guardar correo y enviar código"
+                loading={changingEmail}
+                onPress={() => {
+                  void (async () => {
+                    const trimmed = newEmail.trim().toLowerCase();
+                    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+                      setNewEmailError('Ingresa un correo electrónico válido.');
+                      return;
+                    }
+                    setNewEmailError(null);
+                    setChangingEmail(true);
+                    setServerError(null);
+                    try {
+                      const res = await changeVerificationEmail(
+                        challenge.challengeId,
+                        challenge.pollToken,
+                        trimmed,
+                      );
+                      const updated = res.email ?? trimmed;
+                      setChallenge((prev) => (prev ? { ...prev, email: updated } : prev));
+                      setValue('email', updated, { shouldValidate: true });
+                      setOtpCode('');
+                      setOtpTouched(false);
+                      setChangeEmailOpen(false);
+                      setChallengeFeedback(
+                        `Actualizamos tu correo a ${updated} y enviamos un nuevo código de 6 dígitos.`,
+                      );
+                    } catch (e) {
+                      setChangeEmailOpen(false);
+                      setServerError(toAppError(e).message);
+                    } finally {
+                      setChangingEmail(false);
+                    }
+                  })();
+                }}
+              />
+              <Button
+                title="Cancelar"
+                variant="ghost"
+                disabled={changingEmail}
+                onPress={() => setChangeEmailOpen(false)}
+              />
+            </>
+          }
+        >
+          <Input
+            label="Nuevo correo electrónico"
+            placeholder="tu.correo@ejemplo.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={newEmail}
+            onChangeText={(txt) => {
+              setNewEmail(txt);
+              setNewEmailError(null);
+            }}
+            error={newEmailError ?? undefined}
+          />
+        </AppModal>
       </Screen>
     );
   }

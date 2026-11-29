@@ -44,6 +44,12 @@ export interface VerifyCodeRequestDto {
   code: string;
 }
 
+export interface ChangeVerificationEmailRequestDto {
+  challengeId: string;
+  pollToken: string;
+  nuevoEmail: string;
+}
+
 export interface AuthResponseDto {
   token?: string;
   refreshToken?: string;

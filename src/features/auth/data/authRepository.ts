@@ -8,6 +8,7 @@ import type {
   BiometricLoginRequestDto,
   BiometricRegisterRequestDto,
   ChallengeActionRequestDto,
+  ChangeVerificationEmailRequestDto,
   OperationConfirmRequestDto,
   OperationConfirmResponseDto,
   PendingLogin2faDto,
@@ -47,6 +48,20 @@ export function createAuthRepository(client: AxiosInstance): AuthRepository {
       const { data } = await client.post<AuthChallengeStatusDto>('/v1/auth/2fa/enviar-codigo', body, {
         skipAuth: true,
       });
+      return data;
+    },
+
+    async changeVerificationEmail(challengeId, pollToken, nuevoEmail) {
+      const body: ChangeVerificationEmailRequestDto = {
+        challengeId,
+        pollToken,
+        nuevoEmail: nuevoEmail.trim().toLowerCase(),
+      };
+      const { data } = await client.post<AuthChallengeStatusDto>(
+        '/v1/auth/verificacion/cambiar-correo',
+        body,
+        { skipAuth: true },
+      );
       return data;
     },
 

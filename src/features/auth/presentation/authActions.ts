@@ -78,6 +78,21 @@ export async function send2faEmailCode(
   return authDeps.repo.sendChallengeCode(challengeId, pollToken);
 }
 
+export async function changeVerificationEmail(
+  challengeId: string,
+  pollToken: string,
+  nuevoEmail: string,
+): Promise<AuthChallengeStatusDto> {
+  if (!authDeps.repo.changeVerificationEmail) {
+    throw new Error('Cambio de correo de verificación no disponible');
+  }
+  const res = await authDeps.repo.changeVerificationEmail(challengeId, pollToken, nuevoEmail);
+  if (res.email) {
+    await authDeps.store.saveLastEmail(res.email);
+  }
+  return res;
+}
+
 export async function request2faMobileFingerprint(
   challengeId: string,
   pollToken: string,

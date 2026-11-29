@@ -12,6 +12,11 @@ export interface AuthRepository {
   loginChannel?(email: string, password: string, channel: 'WEB' | 'MOBILE'): Promise<LoginOutcome>;
   verifyChallengeCode?(challengeId: string, pollToken: string, code: string): Promise<AuthResult>;
   sendChallengeCode?(challengeId: string, pollToken: string): Promise<AuthChallengeStatusDto>;
+  changeVerificationEmail?(
+    challengeId: string,
+    pollToken: string,
+    nuevoEmail: string,
+  ): Promise<AuthChallengeStatusDto>;
   requestChallengeBiometric?(challengeId: string, pollToken: string): Promise<AuthChallengeStatusDto>;
   getChallengeStatus?(challengeId: string, pollToken: string): Promise<AuthChallengeStatusDto>;
   cancelChallenge?(challengeId: string, pollToken: string): Promise<AuthChallengeStatusDto>;
